@@ -7,6 +7,8 @@ peptide carrying a modification on the input sequence, and a PSM with no matched
 at all.
 """
 
+import logging
+
 import pandas as pd
 import pytest
 
@@ -17,6 +19,7 @@ from sage_peptide_ambiguity_annotator.main import (
     read_input_files,
     save_output,
 )
+from sage_peptide_ambiguity_annotator.utils import create_output_dataframe
 
 
 def _annotate(results_path, fragments_path, *, use_mass_shift):
@@ -179,3 +182,52 @@ def test_save_output_rejects_unsupported_extension(results_path, fragments_path,
 
     with pytest.raises(ValueError, match="Unsupported output file format"):
         save_output(out, str(tmp_path / "annotated_results.csv"))
+
+
+def test_warns_once_when_a_psm_has_no_matched_fragments(
+    results_path, fragments_path, caplog
+):
+    """PSM 5 has no matched fragments; its all-zero coverage is warned about once."""
+    with caplog.at_level(
+        logging.WARNING, logger="sage_peptide_ambiguity_annotator.utils"
+    ):
+        out = _annotate(results_path, fragments_path, use_mass_shift=False)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [
+        "1 PSM(s) had no matched fragment coverage and were annotated as fully ambiguous"
+    ]
+    # The annotation itself is unchanged: zero coverage still means fully ambiguous.
+    assert out.loc[out["psm_id"] == 5, "ambiguity_sequence"].item() == "(?PEPTIDE)"
+
+
+def test_zero_coverage_warning_reports_count_and_leaves_output_unchanged(caplog):
+    results_df = pd.DataFrame(
+        {
+            "psm_id": [1, 2, 3],
+            "peptide": ["PEPTIDE", "PEPTIDE", "PEPTIDE"],
+            "stripped_peptide": ["PEPTIDE", "PEPTIDE", "PEPTIDE"],
+            "expmass": [799.35972, 799.35972, 799.35972],
+            "calcmass": [799.35972, 799.35972, 799.35972],
+        }
+    )
+    fragment_counts_by_psm = {
+        1: ([0] * 7, [0] * 7, [0] * 7),
+        2: ([0] * 7, [0] * 7, [0] * 7),
+        3: (
+            [0, 1, 1, 0, 0, 0, 0],
+            [0, 1, 1, 0, 0, 0, 0],
+            [0] * 7,
+        ),
+    }
+
+    with caplog.at_level(
+        logging.WARNING, logger="sage_peptide_ambiguity_annotator.utils"
+    ):
+        out = create_output_dataframe(results_df, fragment_counts_by_psm)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "2 PSM(s)" in warnings[0]
+    assert out["ambiguity_sequence"].tolist()[:2] == ["(?PEPTIDE)", "(?PEPTIDE)"]
+    assert out["ambiguity_sequence"].notna().all()
