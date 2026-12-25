@@ -220,6 +220,7 @@ def create_output_dataframe(
     logger = logging.getLogger(__name__)
     ambiguity_sequences, mass_shifts = [], []
     counts = {"annotated": 0, "failed": 0, "skipped": 0}
+    zero_coverage_psms = []
 
     # Create a copy of the results DataFrame to avoid modifying the original
     results_copy = results_df.copy()
@@ -228,7 +229,12 @@ def create_output_dataframe(
         psm_id = psm_row["psm_id"]
 
         if psm_id in fragment_counts_by_psm:
-            _, forward_counts, reverse_counts = fragment_counts_by_psm[psm_id]
+            all_counts, forward_counts, reverse_counts = fragment_counts_by_psm[psm_id]
+
+            # A PSM with no coverage on any residue is annotated as fully ambiguous,
+            # which is the same output as a PSM whose fragments covered no residue.
+            if not any(all_counts):
+                zero_coverage_psms.append(psm_id)
 
             # Calculate mass shift
             mass_shift = None
@@ -271,6 +277,12 @@ def create_output_dataframe(
     # Add the ambiguity sequences as a new column
     results_copy["ambiguity_sequence"] = ambiguity_sequences
     results_copy["mass_shift"] = mass_shifts
+
+    if zero_coverage_psms:
+        logger.warning(
+            f"{len(zero_coverage_psms)} PSM(s) had no matched fragment coverage "
+            "and were annotated as fully ambiguous"
+        )
 
     logger.info(
         f"Annotated {counts['annotated']} of {len(results_df)} PSMs "
