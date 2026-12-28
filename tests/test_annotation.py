@@ -231,3 +231,29 @@ def test_zero_coverage_warning_reports_count_and_leaves_output_unchanged(caplog)
     assert "2 PSM(s)" in warnings[0]
     assert out["ambiguity_sequence"].tolist()[:2] == ["(?PEPTIDE)", "(?PEPTIDE)"]
     assert out["ambiguity_sequence"].notna().all()
+
+
+def test_zero_coverage_warning_excludes_psms_that_failed_annotation(caplog):
+    """A PSM whose annotation failed was not annotated, so it is not in the count."""
+    results_df = pd.DataFrame(
+        {
+            "psm_id": [1, 2],
+            "peptide": ["PEPTIDE", "PEPT[BAD"],
+            "stripped_peptide": ["PEPTIDE", "PEPTIDE"],
+            "expmass": [799.35972, 799.35972],
+            "calcmass": [799.35972, 799.35972],
+        }
+    )
+    zero = ([0] * 7, [0] * 7, [0] * 7)
+
+    with caplog.at_level(
+        logging.WARNING, logger="sage_peptide_ambiguity_annotator.utils"
+    ):
+        out = create_output_dataframe(results_df, {1: zero, 2: zero})
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [
+        "1 PSM(s) had no matched fragment coverage and were annotated as fully ambiguous"
+    ]
+    assert out["ambiguity_sequence"][0] == "(?PEPTIDE)"
+    assert pd.isna(out["ambiguity_sequence"][1])

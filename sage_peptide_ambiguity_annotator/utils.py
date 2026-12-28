@@ -231,11 +231,6 @@ def create_output_dataframe(
         if psm_id in fragment_counts_by_psm:
             all_counts, forward_counts, reverse_counts = fragment_counts_by_psm[psm_id]
 
-            # A PSM with no coverage on any residue is annotated as fully ambiguous,
-            # which is the same output as a PSM whose fragments covered no residue.
-            if not any(all_counts):
-                zero_coverage_psms.append(psm_id)
-
             # Calculate mass shift
             mass_shift = None
             if use_mass_shift:
@@ -263,6 +258,10 @@ def create_output_dataframe(
                 ambiguity_sequences.append(ambiguity_sequence)
                 mass_shifts.append(mass_shift)
                 counts["annotated"] += 1
+                # A PSM with no coverage on any residue is annotated as fully ambiguous,
+                # which is the same output as a PSM whose fragments covered no residue.
+                if not any(all_counts):
+                    zero_coverage_psms.append(psm_id)
             except Exception as e:
                 counts["failed"] += 1
                 logger.error(f"Error annotating PSM {psm_id}: {str(e)}")
