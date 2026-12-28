@@ -16,6 +16,10 @@
   holding both a `.tsv` and a `.parquet` of the same kind rather than guessing.
 - A test suite: 71 tests over a committed five-PSM example, with the annotation output
   recorded on peptacular 2.5.0 and on 5.x so the port is pinned in both directions.
+- A warning when PSMs have zero fragment coverage. `create_output_dataframe` logs one
+  warning with the count of such PSMs, which are otherwise annotated as fully ambiguous
+  with the same output as a PSM whose matched fragments cover no residue. The annotation
+  output is unchanged. (#4)
 
 ### Changed
 
